@@ -4486,7 +4486,6 @@ function runTaskImport(){
   const delim=firstLine.includes('\t')?'\t':',';
   const headers=splitLine(firstLine,delim).map(h=>h.trim().replace(/^"|"$/g,''));
   const colMap=_mapTaskCols(headers);
-  const tasks=loadTasks();
   let imported=0,skipped=0;
   for(let li=1;li<lines.length;li++){
     const cells=splitLine(lines[li],delim).map(c=>c.trim().replace(/^"|"$/g,''));
@@ -4511,7 +4510,7 @@ function runTaskImport(){
     tasks.push([cat,name,fmtS||fmtE||'1 Jan',fmtE||fmtS||'1 Jan',status,'',notes,milestone]);
     imported++;
   }
-  if(imported){saveTasks(tasks);buildGantt(tasks);renderTaskList&&renderTaskList(tasks);}
+  if(imported){saveTasks();refresh();}
   closeTaskImport();
   document.getElementById('task-import-preview').textContent='';
   showToast('Imported '+imported+' task'+(imported===1?'':'s')+(skipped?' ('+skipped+' skipped)':''));
