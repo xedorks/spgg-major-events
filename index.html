@@ -266,6 +266,14 @@ select.editable{font-family:var(--ff);font-size:12px;color:var(--text);backgroun
 /* ── export csv modal ── */
 #exp-csv-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:10001;align-items:center;justify-content:center;padding:20px}
 /* ── task import modal ── */
+.lm-row{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--border);font-size:13px;color:var(--text)}
+.lm-row input[type=color]{width:34px;height:28px;padding:0;border:none;background:none;cursor:pointer}
+.lm-name{flex:1;min-width:0}
+.lm-count{font-size:11.5px;color:var(--text-3);white-space:nowrap}
+.lm-del{background:none;border:none;color:var(--text-3);cursor:pointer;font-size:14px;padding:2px 6px}
+.lm-del:hover{color:#bc2025}
+.lm-mini{font-size:11px;background:none;border:1px solid var(--border-strong);border-radius:6px;padding:2px 6px;color:var(--text-2);cursor:pointer}
+.lm-input{flex:1;min-width:0;font-size:13px;padding:5px 8px;border:1.5px solid var(--border-strong);border-radius:7px;background:var(--bg);color:var(--text)}
 #task-import-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:10001;align-items:center;justify-content:center;padding:20px}
 /* ── dropts modal ── */
 
@@ -591,22 +599,11 @@ input.inv-date::-webkit-calendar-picker-indicator{opacity:.55;cursor:pointer}
       </div>
       <div class="edit-row">
         <label>Category</label>
-        <select id="et-cat">
-          <option>EXCO</option>
-          <option>VIP / GOH</option>
-          <option>PERFORMANCE</option>
-          <option>GUEST RSVP</option>
-          <option>CONTENT &amp; ARTWORK</option>
-          <option>LOGISTICS</option>
-        </select>
+        <select id="et-cat"></select>
       </div>
       <div class="edit-row">
         <label>Status</label>
-        <select id="et-status">
-          <option>Pending</option>
-          <option>In Progress</option>
-          <option>Done</option>
-        </select>
+        <select id="et-status"></select>
       </div>
       <div class="edit-row">
         <label>Start Date (e.g. 4 Nov)</label>
@@ -637,6 +634,16 @@ input.inv-date::-webkit-calendar-picker-indicator{opacity:.55;cursor:pointer}
   </div>
 </div>
 
+<!-- ═══ CATEGORIES AND STATUSES MANAGER ═══ -->
+<div id="lists-overlay" onclick="if(event.target===this)closeListMgr()" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:10001;align-items:center;justify-content:center;padding:20px">
+  <div style="background:var(--surface);border-radius:16px;padding:24px 24px 18px;max-width:560px;width:100%;box-shadow:0 8px 40px rgba(0,0,0,.35);max-height:90vh;overflow-y:auto">
+    <h4 style="margin:0 0 6px;font-size:17px;font-weight:700">⚙ Categories and statuses</h4>
+    <p style="margin:0 0 6px;font-size:12.5px;color:var(--text-2)">Category colours show on the Gantt bars. Status colours show on the status pill in List view. A category or status can only be deleted when no task uses it.</p>
+    <div id="lm-cats"></div>
+    <div id="lm-sts"></div>
+    <div style="display:flex;justify-content:flex-end;margin-top:14px"><button class="btn-save" onclick="closeListMgr()">Done</button></div>
+  </div>
+</div>
 <!-- ═══ TASK IMPORT MODAL ═════════════════════════════════════════════ -->
 <div id="task-import-overlay" onclick="if(event.target===this)closeTaskImport()">
   <div style="background:var(--surface);border-radius:16px;padding:28px 28px 22px;max-width:640px;width:100%;box-shadow:0 8px 40px rgba(0,0,0,.35);position:relative;max-height:90vh;overflow-y:auto">
@@ -830,16 +837,10 @@ input.inv-date::-webkit-calendar-picker-indicator{opacity:.55;cursor:pointer}
   <div class="stats-bar" id="stats-bar"></div>
   <div class="filter-bar">
     <label for="f-cat">Category</label>
-    <select class="filter-select" id="f-cat" onchange="refresh()">
-      <option value="">All</option>
-      <option>EXCO</option><option>VIP / GOH</option><option>PERFORMANCE</option>
-      <option>GUEST RSVP</option><option>CONTENT & ARTWORK</option><option>LOGISTICS</option>
-    </select>
+    <select class="filter-select" id="f-cat" onchange="refresh()"></select>
     <label for="f-status">Status</label>
-    <select class="filter-select" id="f-status" onchange="refresh()">
-      <option value="">All</option>
-      <option>Pending</option><option>In Progress</option><option>Done</option>
-    </select>
+    <select class="filter-select" id="f-status" onchange="refresh()"></select>
+    <button class="edit-add-task-btn" onclick="openListMgr()" title="Add, delete or colour categories and statuses" style="background:var(--surface);color:var(--text-2);border:1.5px solid var(--border-strong)">⚙ Lists</button>
     <div class="view-toggle">
       <button class="view-btn active" id="btn-cal" onclick="setView('cal')">📅 Calendar</button>
       <button class="view-btn" id="btn-list" onclick="setView('list')">📋 List</button>
@@ -1374,6 +1375,7 @@ function refresh(){currentView==='cal'?renderCalendar():renderList();}
 
 /* ── CALENDAR / GANTT ── */
 function renderCalendar(){
+  renderTaskLists();
   updateStats();
   const catF=document.getElementById('f-cat').value;
   const stF=document.getElementById('f-status').value;
@@ -1414,7 +1416,7 @@ function buildGantt(tasks){
 
   /* legend */
   let html='<div class="cal-legend">';
-  for(const[cat,color] of Object.entries(CAT_COLOR))
+  for(const{name:cat,color} of loadTaskCats())
     html+=`<div class="cal-legend-item"><div class="cal-legend-dot" style="background:${color}"></div>${cat}</div>`;
   html+='</div>';
 
@@ -1446,7 +1448,7 @@ function buildGantt(tasks){
   for(const t of tasks){if(!groups[t[0]])groups[t[0]]=[];groups[t[0]].push(t);}
 
   for(const[cat,catTasks] of Object.entries(groups)){
-    const color=CAT_COLOR[cat]||'#888';
+    const color=catColor(cat);
 
     /* category header row */
     html+=`<tr class="gantt-cat-row">
@@ -1485,6 +1487,7 @@ function buildGantt(tasks){
 
 /* ── LIST ── */
 function renderList(){
+  renderTaskLists();
   updateStats();
   const catF=document.getElementById('f-cat').value;
   const stF=document.getElementById('f-status').value;
@@ -1498,7 +1501,7 @@ function renderList(){
   const sc=s=>s==='Done'?'done':s==='In Progress'?'prog':'pend';
   let html='';
   for(const[cat,rows] of Object.entries(groups)){
-    const color=CAT_COLOR[cat];
+    const color=catColor(cat);
     html+=`<div class="table-card"><div class="table-card-header">
       <h3><span class="cat-dot" style="background:${color}"></span>${cat}</h3>
       <span style="font-size:11px;color:var(--text-3)">${rows.length} task${rows.length>1?'s':''}</span>
@@ -1510,7 +1513,7 @@ function renderList(){
         <td style="font-weight:${mile?'700':'500'}">${task}</td>
         <td class="date-badge">${start}</td>
         <td class="date-badge">${end}</td>
-        <td><span class="pill pill-${sc(status)}">${status}</span></td>
+        <td><span class="pill pill-${sc(status)}" style="${statusStyle(status)}">${status}</span></td>
         <td class="note-cell" style="color:var(--text-2);font-size:12px">${notes}</td>
       </tr>`;
     html+='</tbody></table></div></div>';
@@ -1912,6 +1915,7 @@ function calcEndFromDays(){
 }
 
 function openTaskEdit(name){
+  renderTaskLists();
   _editIdx=tasks.findIndex(t=>t[1]===name);
   if(_editIdx<0)return;
   const t=tasks[_editIdx];
@@ -4025,7 +4029,7 @@ async function saveGanttPDF(){
   list.forEach(t=>{if(!groups[t[0]]){groups[t[0]]=[];order.push(t[0]);}groups[t[0]].push(t);});
   const lines=[];
   order.forEach(cat=>{
-    const color=CAT_COLOR[cat]||'#888888';
+    const color=catColor(cat);
     lines.push({cat:true,label:cat,color:color});
     groups[cat].forEach(t=>{
       const ov=taskDateOverrides[t[1]];
@@ -4141,7 +4145,7 @@ function ganttModel(){
   list.forEach(t=>{if(!groups[t[0]]){groups[t[0]]=[];order.push(t[0]);}groups[t[0]].push(t);});
   const lines=[];
   order.forEach(cat=>{
-    const color=CAT_COLOR[cat]||'#888888';
+    const color=catColor(cat);
     lines.push({cat:true,label:cat,color:color});
     groups[cat].forEach(t=>{
       const ov=taskDateOverrides[t[1]];
@@ -4462,6 +4466,73 @@ function openGSheets(){
 /* ══════════════════════════════════════════════════════════════════════
    FEATURE: Task CSV Import
    ════════════════════════════════════════════════════════════════════*/
+/* ── categories and statuses: per event, editable ── */
+const DEFAULT_STATUSES=['Pending','In Progress','Done'];
+function listKey(k){return 'evt_'+activeEvId+'_'+k;}
+function escA(s){return esc(s).replace(/"/g,'&quot;');}
+function loadTaskCats(){
+  let d=null;try{d=JSON.parse(localStorage.getItem(listKey('task_cats'))||'null');}catch(e){}
+  if(!Array.isArray(d))d=Object.entries(CAT_COLOR).map(([name,color])=>({name,color}));
+  /* keep any category a task uses (e.g. from an import) so nothing disappears */
+  tasks.forEach(t=>{if(t[0]&&!d.some(c=>c.name===t[0]))d.push({name:t[0],color:'#888888'});});
+  return d;
+}
+function saveTaskCats(d){try{localStorage.setItem(listKey('task_cats'),JSON.stringify(d));}catch(e){}}
+function catColor(cat){const c=loadTaskCats().find(x=>x.name===cat);return (c&&c.color)||'#888888';}
+function loadTaskStatuses(){
+  let d=null;try{d=JSON.parse(localStorage.getItem(listKey('task_statuses'))||'null');}catch(e){}
+  if(!Array.isArray(d))d=DEFAULT_STATUSES.map(name=>({name,color:''}));
+  tasks.forEach(t=>{if(t[4]&&!d.some(s=>s.name===t[4]))d.push({name:t[4],color:''});});
+  return d;
+}
+function saveTaskStatuses(d){try{localStorage.setItem(listKey('task_statuses'),JSON.stringify(d));}catch(e){}}
+function statusStyle(s){const x=loadTaskStatuses().find(y=>y.name===s);return (x&&x.color)?`background:${x.color};color:#fff`:'';}
+function renderTaskLists(){
+  const fill=(id,items,allLabel)=>{
+    const el=document.getElementById(id);if(!el)return;
+    const cur=el.value;
+    el.innerHTML=(allLabel?'<option value="">All</option>':'')+items.map(i=>`<option value="${escA(i)}">${esc(i)}</option>`).join('');
+    if([...el.options].some(o=>o.value===cur))el.value=cur;
+  };
+  const cats=loadTaskCats().map(c=>c.name),sts=loadTaskStatuses().map(s=>s.name);
+  fill('f-cat',cats,true);fill('f-status',sts,true);fill('et-cat',cats,false);fill('et-status',sts,false);
+}
+function openListMgr(){document.getElementById('lists-overlay').style.display='flex';renderListMgr();}
+function closeListMgr(){document.getElementById('lists-overlay').style.display='none';renderTaskLists();refresh();}
+function _listUse(kind,name){return tasks.filter(t=>kind==='cat'?t[0]===name:t[4]===name).length;}
+function _plural(n){return n+' task'+(n===1?'':'s');}
+function renderListMgr(){
+  const cats=loadTaskCats(),sts=loadTaskStatuses();
+  const catRows=cats.map((c,i)=>`<div class="lm-row"><input type="color" value="${c.color}" title="Bar colour" onchange="lmSetColor('cat',${i},this.value)"><span class="lm-name">${esc(c.name)}</span><span class="lm-count">${_plural(_listUse('cat',c.name))}</span><button class="lm-del" title="Delete" onclick="lmDel('cat',${i})">✕</button></div>`).join('');
+  const stRows=sts.map((s,i)=>`<div class="lm-row"><input type="color" value="${s.color||'#888888'}" title="Pill colour" onchange="lmSetColor('st',${i},this.value)"><span class="lm-name">${esc(s.name)}${s.color?'':' <span class="lm-count">(default colour)</span>'}</span><span class="lm-count">${_plural(_listUse('st',s.name))}</span>${s.color?`<button class="lm-mini" onclick="lmSetColor('st',${i},'')">Default</button>`:''}<button class="lm-del" title="Delete" onclick="lmDel('st',${i})">✕</button></div>`).join('');
+  document.getElementById('lm-cats').innerHTML=`<h5 style="margin:12px 0 2px;font-size:13px">Categories</h5>${catRows}<div class="lm-row" style="border:none"><input id="lm-cat-new" class="lm-input" placeholder="New category name"><input type="color" id="lm-cat-col" value="#888888" title="Bar colour"><button class="btn-save" onclick="lmAdd('cat')">Add</button></div>`;
+  document.getElementById('lm-sts').innerHTML=`<h5 style="margin:12px 0 2px;font-size:13px">Statuses</h5>${stRows}<div class="lm-row" style="border:none"><input id="lm-st-new" class="lm-input" placeholder="New status name"><input type="color" id="lm-st-col" value="#888888" title="Pill colour"><button class="btn-save" onclick="lmAdd('st')">Add</button></div>`;
+  renderTaskLists();
+}
+function lmSetColor(kind,i,v){
+  if(kind==='cat'){const c=loadTaskCats();c[i].color=v||'#888888';saveTaskCats(c);}
+  else{const s=loadTaskStatuses();s[i].color=v||'';saveTaskStatuses(s);}
+  renderListMgr();
+}
+function lmDel(kind,i){
+  const list=kind==='cat'?loadTaskCats():loadTaskStatuses();
+  const name=list[i].name,n=_listUse(kind,name);
+  if(n){showToast(_plural(n)+' use "'+name+'" — change '+(n===1?'it':'them')+' first');return;}
+  list.splice(i,1);
+  if(kind==='cat')saveTaskCats(list);else saveTaskStatuses(list);
+  renderListMgr();
+}
+function lmAdd(kind){
+  const name=(document.getElementById(kind==='cat'?'lm-cat-new':'lm-st-new').value||'').trim();
+  const col=document.getElementById(kind==='cat'?'lm-cat-col':'lm-st-col').value;
+  if(!name)return;
+  const list=kind==='cat'?loadTaskCats():loadTaskStatuses();
+  if(list.some(x=>x.name.toLowerCase()===name.toLowerCase())){showToast('"'+name+'" already exists');return;}
+  list.push({name,color:col});
+  if(kind==='cat')saveTaskCats(list);else saveTaskStatuses(list);
+  renderListMgr();
+}
+
 function openTaskImport(){document.getElementById('task-import-overlay').style.display='flex';document.getElementById('task-import-txt').value='';document.getElementById('task-import-preview').textContent='';}
 function closeTaskImport(){document.getElementById('task-import-overlay').style.display='none';}
 function _mapTaskCols(headers){
