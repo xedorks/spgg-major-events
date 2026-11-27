@@ -4476,6 +4476,20 @@ function _mapTaskCols(headers){
   });
   return map;
 }
+/* read one date from an import cell: 2026-12-01, 01/12/2026 (day first), 1 Dec, 1-December-2026.
+   Year is dropped, as the planner stores "1 Dec" and the chart picks the year from the event. */
+function importDate(raw){
+  const s=(raw||'').trim();
+  if(!s)return null;
+  let m;
+  if((m=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/)))return new Date(+m[1],+m[2]-1,+m[3]);
+  if((m=s.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})$/))){let y=+m[3];if(y<100)y+=2000;return new Date(y,+m[2]-1,+m[1]);}
+  if((m=s.match(/^(\d{1,2})[\s\-]*([A-Za-z]{3})[A-Za-z]*\.?,?[\s\-]*(\d{4})?$/))){
+    const M={jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11}[m[2].toLowerCase()];
+    if(M!==undefined)return new Date(m[3]?+m[3]:2026,M,+m[1]);
+  }
+  return null;
+}
 function runTaskImport(){
   const raw=(document.getElementById('task-import-txt').value||'').trim();
   if(!raw){showToast('Nothing to import');return;}
@@ -4486,7 +4500,7 @@ function runTaskImport(){
   const delim=firstLine.includes('\t')?'\t':',';
   const headers=splitLine(firstLine,delim).map(h=>h.trim().replace(/^"|"$/g,''));
   const colMap=_mapTaskCols(headers);
-  let imported=0,skipped=0;
+  let imported=0,skipped=0,badDates=0;
   for(let li=1;li<lines.length;li++){
     const cells=splitLine(lines[li],delim).map(c=>c.trim().replace(/^"|"$/g,''));
     const name=colMap.name!==undefined?cells[colMap.name]||'':'';
@@ -4499,21 +4513,21 @@ function runTaskImport(){
     const milestoneRaw=colMap.milestone!==undefined?(cells[colMap.milestone]||'').toLowerCase():'';
     const milestone=milestoneRaw==='true'||milestoneRaw==='1'||milestoneRaw==='yes'||milestoneRaw==='★'||milestoneRaw==='⭐';
     // Parse dates — try parseDate, fall back to raw string as GANTT offset
-    const sd=parseDate(startRaw)||parseDate(startRaw.split(/\s+/)[0]+'');
-    const ed=parseDate(endRaw)||parseDate(endRaw.split(/\s+/)[0]+'');
+    const sd=importDate(startRaw), ed=importDate(endRaw);
+    if((startRaw&&!sd)||(endRaw&&!ed))badDates++;
     let sOff=0,eOff=0;
     if(sd){sOff=Math.round((sd.getTime()-GANTT_RS.getTime())/86400000);if(sOff<0)sOff=0;}
     if(ed){eOff=Math.round((ed.getTime()-GANTT_RS.getTime())/86400000);if(eOff<sOff)eOff=sOff;}
     // Task array: [category, name, start, end, status, '', notes, milestone_flag]
-    const fmtS=sd?fmtDateShort(sd):startRaw;
-    const fmtE=ed?fmtDateShort(ed):endRaw;
+    const fmtS=sd?fmtDateShort(sd):'';
+    const fmtE=ed?fmtDateShort(ed):'';
     tasks.push([cat,name,fmtS||fmtE||'1 Jan',fmtE||fmtS||'1 Jan',status,'',notes,milestone]);
     imported++;
   }
   if(imported){saveTasks();refresh();}
   closeTaskImport();
   document.getElementById('task-import-preview').textContent='';
-  showToast('Imported '+imported+' task'+(imported===1?'':'s')+(skipped?' ('+skipped+' skipped)':''));
+  showToast('Imported '+imported+' task'+(imported===1?'':'s')+(skipped?' ('+skipped+' skipped)':'')+(badDates?' — '+badDates+' date'+(badDates===1?'':'s')+' not read, use 1 Dec or 2026-12-01':''));
 }
 
 /* ── init ── */
